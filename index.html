@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10243a">
+  <title>Malik Ataullah TV Channels</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#eef3f8;color:#172536;font-family:system-ui,-apple-system,"Noto Nastaliq Urdu",Arial,sans-serif}
+    header{background:linear-gradient(135deg,#10243a,#176b58);color:white;padding:26px 18px;text-align:center}
+    header h1{font-size:25px;margin:0 0 8px}
+    header p{margin:0;color:#dcebe7}
+    main{max-width:760px;margin:20px auto;padding:0 14px}
+    .player,.channels{background:white;border-radius:16px;padding:16px;margin-bottom:16px;box-shadow:0 5px 18px #18324b12}
+    h2{font-size:19px;margin:0 0 12px}
+    video{width:100%;aspect-ratio:16/9;background:#080d13;border-radius:12px}
+    .hint{font-size:14px;color:#526273;line-height:1.8}
+    #status{font-size:14px;color:#526273;margin-top:10px}
+    .channel{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 4px;border-bottom:1px solid #e8edf2}
+    .channel:last-child{border-bottom:0}
+    .channel strong{font-size:16px}
+    button{border:0;border-radius:10px;background:#176b58;color:white;padding:10px 16px;font-size:15px;cursor:pointer}
+    button:focus{outline:3px solid #9bd6c6}
+    footer{text-align:center;color:#647487;font-size:13px;padding:12px 8px 28px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Malik Ataullah TV Channels</h1>
+    <p>آپ کے ٹی وی چینلز ایک ہی صفحے پر</p>
+  </header>
+  <main>
+    <section class="player">
+      <h2 id="nowPlaying">چینل چلانے کے لیے فہرست سے منتخب کریں</h2>
+      <video id="video" controls playsinline></video>
+      <div id="status">چینل منتخب کریں۔ چلنے کے لیے انٹرنیٹ ضروری ہے۔</div>
+    </section>
+    <section class="channels">
+      <h2>چینلز کی فہرست</h2>
+      <div id="list"><p class="hint">فہرست لوڈ ہو رہی ہے…</p></div>
+      <p class="hint">یہ صفحہ اسی GitHub فولڈر کی <b>channels.m3u</b> فائل سے چینلز پڑھتا ہے۔ صرف وہی اسٹریمز چلیں گی جو فعال ہوں اور جنہیں استعمال کرنے کی اجازت ہو۔</p>
+    </section>
+  </main>
+  <footer>Malik Ataullah TV Channels</footer>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script>
+    const video = document.getElementById('video');
+    const list = document.getElementById('list');
+    const status = document.getElementById('status');
+    const nowPlaying = document.getElementById('nowPlaying');
+    let hls;
+
+    function playChannel(name, url) {
+      nowPlaying.textContent = name;
+      status.textContent = 'چینل لوڈ ہو رہا ہے…';
+      if (hls) { hls.destroy(); hls = null; }
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+
+      if (Hls.isSupported()) {
+        hls = new Hls();
+        hls.loadSource(url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          status.textContent = 'چینل تیار ہے۔ پلے دبائیں۔';
+          video.play().catch(() => {});
+        });
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) status.textContent = 'یہ اسٹریم فی الحال نہیں چل رہی۔ دوسرا چینل آزمائیں۔';
+        });
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = url;
+        video.play().catch(() => {});
+        status.textContent = 'چینل لوڈ ہو رہا ہے…';
+      } else {
+        status.textContent = 'اس براؤزر میں HLS ویڈیو سپورٹ دستیاب نہیں۔';
+      }
+    }
+
+    function parseM3U(text) {
+      const lines = text.split(/\r?\n/);
+      const channels = [];
+      let name = 'TV Channel';
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line) continue;
+        if (line.startsWith('#EXTINF')) {
+          name = line.includes(',') ? line.slice(line.lastIndexOf(',') + 1).trim() : 'TV Channel';
+        } else if (!line.startsWith('#')) {
+          channels.push({name, url: line});
+          name = 'TV Channel';
+        }
+      }
+      return channels;
+    }
+
+    fetch('./channels.m3u')
+      .then(response => {
+        if (!response.ok) throw new Error('channels.m3u نہیں ملی');
+        return response.text();
+      })
+      .then(text => {
+        const channels = parseM3U(text);
+        if (!channels.length) throw new Error('فہرست میں کوئی چینل موجود نہیں');
+        list.innerHTML = '';
+        channels.forEach(channel => {
+          const row = document.createElement('div');
+          row.className = 'channel';
+          const label = document.createElement('strong');
+          label.textContent = channel.name;
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = 'چلائیں';
+          button.addEventListener('click', () => playChannel(channel.name, channel.url));
+          row.append(label, button);
+          list.appendChild(row);
+        });
+        status.textContent = channels.length + ' چینل مل گئے۔';
+      })
+      .catch(error => {
+        list.innerHTML = '<p class="hint">چینلز کی فائل لوڈ نہیں ہو سکی۔ چیک کریں کہ channels.m3u اسی فولڈر میں موجود ہے۔</p>';
+        status.textContent = error.message;
+      });
+  </script>
+</body>
+</html>
